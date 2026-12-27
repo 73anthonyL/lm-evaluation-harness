@@ -141,6 +141,29 @@ class BaseTasks:
                 else:
                     assert isinstance(label, (int, str))
 
+    def test_stop_sequences_do_not_cut_targets(self, task_class):
+        """No model can give an answer that contains one of the task's stop sequences."""
+        task = task_class
+        # With unsafe_code, the target is often test code and not the answer.
+        if task.OUTPUT_TYPE != "generate_until" or task.config.unsafe_code:
+            pytest.skip("the target is not generated")
+        until = (task.config.generation_kwargs or {}).get("until") or []
+        until = [until] if isinstance(until, str) else until
+
+        def is_cut(target) -> bool:
+            target = str(target).strip()
+            ends = [target.find(stop) for stop in until if stop and stop in target]
+            # a full stop or a closing tag at the very end does no harm
+            rest = target[min(ends) :].strip() if ends else ""
+            return rest not in until and bool(rest.strip(" .,;"))
+
+        for doc in islice(task.eval_docs, 200):
+            targets = task.doc_to_target(doc)
+            targets = targets if isinstance(targets, list) else [targets]
+            assert not targets or not all(map(is_cut, targets)), (
+                f"{until} cuts every accepted answer of a question: {targets}"
+            )
+
     def test_build_all_requests(self, task_class, limit):
         task_class.build_all_requests(rank=1, limit=limit, world_size=1)
         assert task_class.instances is not None
