@@ -66,3 +66,4 @@ If other tasks on this dataset are already supported:
 
 * Initial implementation for Putnam-AXIOM benchmark suite
 * Added variation tasks for robustness testing and contamination evaluation
+* v1.1: set `max_gen_toks` to 2048. The default of 256 is shorter than most of the reference solutions, so answers were cut off before `\boxed{}`.
