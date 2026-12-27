@@ -201,6 +201,46 @@ task: b
         with pytest.raises(ValueError, match="Include cycle"):
             load_yaml(tmp_path / "a.yaml")
 
+    def test_include_cache_reads_a_template_once(self, tmp_path, monkeypatch):
+        """With a cache, tasks get equal configs that share nothing"""
+        (tmp_path / "top.yaml").write_text("metric_list:\n  - metric: acc\n")
+        (tmp_path / "base.yaml").write_text("include: top.yaml\ntask_list: [x]\n")
+        paths = [tmp_path / f"{name}.yaml" for name in "abc"]
+        for path in paths:
+            path.write_text(f"include: base.yaml\ntask: {path.stem}\n")
+        expected = [load_yaml(path, resolve_func=False) for path in paths]
+
+        opened = []
+        real_open = Path.open
+        monkeypatch.setattr(
+            Path,
+            "open",
+            lambda p, *a, **k: opened.append(p.name) or real_open(p, *a, **k),
+        )
+        cache = {}
+        found = [load_yaml(p, resolve_func=False, include_cache=cache) for p in paths]
+
+        assert found == expected
+        assert opened == ["a.yaml", "base.yaml", "top.yaml", "b.yaml", "c.yaml"]
+        found[0]["metric_list"][0]["metric"] = "changed"
+        assert found[1:] == expected[1:]
+        again = load_yaml(paths[0], resolve_func=False, include_cache=cache)
+        assert again == expected[0]
+
+    def test_include_cache_keeps_cycle_detection(self, tmp_path):
+        (tmp_path / "a.yaml").write_text("include: b.yaml\ntask: a\n")
+        (tmp_path / "b.yaml").write_text("include: a.yaml\ntask: b\n")
+        (tmp_path / "base.yaml").write_text("num_fewshot: 1\n")
+        for name in ("p", "q"):
+            (tmp_path / f"{name}.yaml").write_text("include: base.yaml\n")
+        (tmp_path / "twice.yaml").write_text("include: [p.yaml, q.yaml]\ntask: t\n")
+
+        cache = {}
+        load_yaml(tmp_path / "p.yaml", include_cache=cache)
+        for name in ("a", "b", "a", "twice", "twice"):
+            with pytest.raises(ValueError, match="Include cycle"):
+                load_yaml(tmp_path / f"{name}.yaml", include_cache=cache)
+
 
 # =============================================================================
 # TaskIndex Tests

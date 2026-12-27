@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import importlib.util
 import sys
 from pathlib import Path
@@ -166,11 +167,16 @@ def load_yaml(
     *,
     resolve_func: bool = True,
     recursive: bool = True,
+    include_cache: dict[Path, tuple[dict[str, Any], set[Path]]] | None = None,
     _seen: set[Path] | None = None,
 ) -> dict[str, Any]:
     """Pure data-loading helper.
     Returns a dict ready for higher-level interpretation.
     •No task/group/tag semantics here.
+
+    Thousands of tasks include the same few templates. A caller that loads many
+    files can pass one dict as `include_cache`, so that each template is read
+    once. Use it for one value of `resolve_func` only.
     """
     path = Path(path).expanduser().resolve()
     if _seen is None:
@@ -195,12 +201,24 @@ def load_yaml(
     merged = {}
     for inc in includes if isinstance(includes, list) else [includes]:
         inc_path = (path.parent / inc) if not Path(inc).is_absolute() else Path(inc)
-        inc_cfg = load_yaml(
-            inc_path,
-            resolve_func=resolve_func,
-            recursive=True,
-            _seen=_seen,
-        )
+        if include_cache is not None and inc_path in include_cache:
+            inc_cfg, files = include_cache[inc_path]
+            if files & _seen:
+                raise ValueError(f"Include cycle at {inc_path}")
+            _seen |= files
+            # a copy, because tasks must not share lists or dicts
+            inc_cfg = copy.deepcopy(inc_cfg)
+        else:
+            before = set(_seen)
+            inc_cfg = load_yaml(
+                inc_path,
+                resolve_func=resolve_func,
+                recursive=True,
+                include_cache=include_cache,
+                _seen=_seen,
+            )
+            if include_cache is not None:
+                include_cache[inc_path] = copy.deepcopy(inc_cfg), _seen - before
         # Don't inherit task_list - it defines tasks for the included file only
         inc_cfg.pop("task_list", None)
         merged.update(inc_cfg)

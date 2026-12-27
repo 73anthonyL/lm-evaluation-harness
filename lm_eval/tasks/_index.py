@@ -48,6 +48,7 @@ class TaskIndex:
         resolve_includes=True,
     ) -> dict[str, Entry]:
         index: dict[str, Entry] = {}
+        include_cache: dict[Path, tuple[dict[str, Any], set[Path]]] = {}
         log.debug("Building task index from %s", paths)
         for root in paths:
             # Build this path's entries (skip duplicates within same path)
@@ -58,6 +59,7 @@ class TaskIndex:
                         yaml_path,
                         resolve_func=False,
                         recursive=resolve_includes,
+                        include_cache=include_cache,
                     )
                     TaskIndex.process_cfg(cfg, yaml_path, path_index)
                 except Exception as err:
