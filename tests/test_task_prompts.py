@@ -28,3 +28,27 @@ def test_doc_to_text_renders_real_newlines(config_path, doc):
 
     assert "\\n" not in prompt
     assert "\n" in prompt
+
+
+@pytest.mark.parametrize(
+    "config_path, doc, expected",
+    [
+        (
+            "super_glue/copa/default.yaml",
+            {"choice1": "It rained.", "choice2": "It was hot.", "label": 0},
+            " it rained.",
+        ),
+        (
+            "super_glue/record/default.yaml",
+            {"query": "@placeholder won", "entities": ["Ann"], "answers": ["Ann"]},
+            "  - Ann won",
+        ),
+    ],
+)
+def test_no_second_space_before_answers(config_path, doc, expected):
+    """These answers bring their own leading spaces, so the delimiter must not add one."""
+    config = load_yaml(TASKS_DIR / config_path)
+    target = config["doc_to_target"]
+    answer = target(doc) if callable(target) else apply_template(target, doc)
+
+    assert config.get("target_delimiter", " ") + answer == expected
