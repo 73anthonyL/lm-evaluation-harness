@@ -47,3 +47,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+* v2.0: a right answer counts with or without white space around it. Before, `exact_match` compared with `" {{answer}}"`, so an answer without the leading space, as chat models and APIs give it, scored 0. The prompt is unchanged.
